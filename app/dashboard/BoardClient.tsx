@@ -563,6 +563,9 @@ export default function BoardClient({ profile, items: initial, requests, holderR
     if (flyer?.src) URL.revokeObjectURL(flyer.src);
     setFlyer(null);
   };
+  // what goes with the link, flyer or not: signed with her own name, not the
+  // sale's — it reads as a message from her
+  const saleMessage = t.saleMessage(saleUrl, profile.display_name);
   /**
    * The picture goes with the link as text, since a link in a picture can't
    * be tapped. The share sheet covers saving it too, so there is no separate
@@ -572,7 +575,7 @@ export default function BoardClient({ profile, items: initial, requests, holderR
   const shareFlyer = async () => {
     const file = flyer?.file;
     if (!file) return;
-    const data: ShareData = { files: [file], text: saleUrl };
+    const data: ShareData = { files: [file], text: saleMessage };
     if (navigator.canShare?.(data)) {
       // done once it has gone somewhere; backing out of the share sheet
       // leaves the flyer open to try again
@@ -583,17 +586,20 @@ export default function BoardClient({ profile, items: initial, requests, holderR
     a.href = flyer!.src!;
     a.download = file.name;
     a.click();
+    // the picture can't carry the message, so it waits on the clipboard
+    navigator.clipboard?.writeText(saleMessage);
+    say(t.copied);
     // the download reads the blob URL that closing revokes, so give it a moment
     setTimeout(closeFlyer, 1000);
   };
 
-  /** the bare link, through the share sheet; where there is none, copied */
+  /** the link and its message, through the share sheet; where there is none, copied */
   const shareLink = async () => {
     if (navigator.share) {
-      try { await navigator.share({ text: saleUrl }); closeFlyer(); } catch { /* dismissed */ }
+      try { await navigator.share({ text: saleMessage }); closeFlyer(); } catch { /* dismissed */ }
       return;
     }
-    navigator.clipboard?.writeText(saleUrl);
+    navigator.clipboard?.writeText(saleMessage);
     say(t.copied);
     closeFlyer();
   };

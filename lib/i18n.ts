@@ -168,6 +168,9 @@ export const STR = {
     flyerCopy: "שלח לינק בלבד",
     flyerName: "השם בפלייר",
     flyerRename: "עדכן שם",
+    // the message sent with the link, flyer or not
+    saleMessage: (url: string, name: string) =>
+      `היי, פתחתי מכירת חצר אונליין 🧺\nנכנסים לקישור, מסמנים ❤️ על מה שמעניין ושולחים, ואני אחזור אליכם.\n${url}\n\nאשמח גם לשיתופים 🙏🏻\n– ${name}`,
     flyerText: (name: string) => ({
       title1: "מכירת חצר", title2: "ללא חצר",
       nots: "בלי תאריך · בלי שעה · בלי כיבוד",
@@ -482,6 +485,8 @@ export const STR = {
     flyerCopy: "Send link only",
     flyerName: "Name on the flyer",
     flyerRename: "Update name",
+    saleMessage: (url: string, name: string) =>
+      `Hi, I've opened an online garage sale 🧺\nOpen the link, tap ❤️ on whatever you like and send it, and I'll get back to you.\n${url}\n\nSharing it on would be lovely too 🙏🏻\n– ${name}`,
     flyerText: (name: string) => ({
       title1: "A garage sale", title2: "without the garage",
       nots: "No date · no hours · no refreshments",
