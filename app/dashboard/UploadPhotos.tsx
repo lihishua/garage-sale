@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { STR } from "@/lib/i18n";
 import type { StagedPhoto } from "@/lib/types";
@@ -31,7 +31,11 @@ export default function UploadPhotos({ onClose, onUploaded, known }:
   const [stuck, setStuck] = useState(0);
   // already on the board, so not uploaded twice
   const [skipped, setSkipped] = useState(0);
-  const [err, setErr] = useState("");
+  // the photos that did not make it, as picked, so she can see which ones
+  // and send just those again
+  const [lostFiles, setLostFiles] = useState<{ file: File; src: string }[]>([]);
+  // their previews are blob URLs: let go of them when the list changes or the sheet closes
+  useEffect(() => () => lostFiles.forEach((f) => URL.revokeObjectURL(f.src)), [lostFiles]);
 
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
@@ -47,15 +51,17 @@ export default function UploadPhotos({ onClose, onUploaded, known }:
     // parallel and clobber each other's counters. That is precisely what the
     // sequential design exists to prevent.
     setBusy(true);
-    setErr("");
+    setLostFiles([]);
     setTotal(files.length);
     setAt(0); setAdded(0); setRejected(0); setFailed(0); setStuck(0); setSkipped(0);
 
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setBusy(false); setErr(t.errSend); return; }
+    if (!user) { setBusy(false); setFailed(files.length); setLostFiles(files.map((file) => ({ file, src: URL.createObjectURL(file) }))); return; }
 
     const done: StagedPhoto[] = [];
-    let sent = 0, bad = 0, lost = 0, orphans = 0, dup = 0, lastErr = "";
+    let sent = 0, bad = 0, lost = 0, orphans = 0, dup = 0;
+    const lostOnes: File[] = [];
+    const fail = (n: number) => { lostOnes.push(files[n]); setFailed(++lost); };
     // this batch's own, too: the same photo picked twice in one go
     const seen = new Set(known);
 
@@ -104,28 +110,40 @@ export default function UploadPhotos({ onClose, onUploaded, known }:
         supabase.storage.from("photos").upload(fullPath, blobs.full, uploadOpts(blobs.full)),
         supabase.storage.from("photos").upload(thumbPath, blobs.thumb, uploadOpts(blobs.thumb)),
       ]);
-      if (up1.error) { lastErr = up1.error.message; setFailed(++lost); continue; }
+      if (up1.error) {
+        // the thumbnail may have landed without it
+        if (!up2.error) await dropBlobs([thumbPath]);
+        fail(n); continue;
+      }
 
       if (up2.error) {
         // the full-size blob is already up and now references nothing
         await dropBlobs([fullPath]);
-        lastErr = up2.error.message; setFailed(++lost); continue;
+        fail(n); continue;
       }
 
       // The row goes in the moment its blobs land, one photo at a time. If the
       // connection dies at photo 7 of 20, the first six are genuinely saved and
       // waiting in the pool when she reopens the board.
-      const { data, error } = await supabase.from("staged_photos")
+      const cols = "id, photo_path, thumb_path, created_at";
+      let { data, error } = await supabase.from("staged_photos")
         .insert({ seller_id: user.id, photo_path: fullPath, thumb_path: thumbPath })
-        .select("id, photo_path, thumb_path, created_at")
+        .select(cols)
         .single();
 
       if (error || !data) {
-        // nothing references these blobs — do not leave them filling the bucket
-        await dropBlobs([fullPath, thumbPath]);
-        lastErr = error?.message ?? "insert failed";
-        setFailed(++lost);
-        continue;
+        // On a phone's flaky line the row is often saved and only the answer
+        // lost ("Load failed"). Deleting the files then would leave a saved
+        // photo with nothing behind it, so ask first whether the row is there.
+        const check = await supabase.from("staged_photos").select(cols).eq("photo_path", fullPath).maybeSingle();
+        if (check.data) { data = check.data; error = null; }
+        else {
+          // only when the answer is a clear "not there" are the files surely
+          // unreferenced; if even asking failed, a stray file is the lesser harm
+          if (!check.error) await dropBlobs([fullPath, thumbPath]);
+          fail(n);
+          continue;
+        }
       }
 
       if (fp) seen.add(fp);
@@ -134,7 +152,7 @@ export default function UploadPhotos({ onClose, onUploaded, known }:
     }
 
     setBusy(false);
-    if (lost) setErr(lastErr);
+    setLostFiles(lostOnes.map((file) => ({ file, src: URL.createObjectURL(file) })));
     if (done.length) onUploaded(done);
 
     // A clean run closes itself: the board says how many landed, and the
@@ -160,8 +178,18 @@ export default function UploadPhotos({ onClose, onUploaded, known }:
       {skipped > 0 && <p className="gs-hint">{t.photosSkipped(skipped)}</p>}
       {rejected > 0 && <span className="gs-err">{t.photosRejected(rejected)}</span>}
       {failed > 0 && <span className="gs-err">{t.photosFailed(failed)}</span>}
+      {/* which ones, as she picked them, and a way to send just those again */}
+      {!busy && lostFiles.length > 0 && (
+        <>
+          <div className="gs-pool gs-pool-sm gs-lost">
+            {lostFiles.map((f) => <img key={f.src} src={f.src} alt="" />)}
+          </div>
+          <button className="gs-btn gs-btn-orange gs-btn-wide" onClick={() => run(lostFiles.map((f) => f.file))}>
+            {t.uploadLostAgain(lostFiles.length)}
+          </button>
+        </>
+      )}
       {stuck > 0 && <span className="gs-err">{t.photosStuck(stuck)}</span>}
-      {err && <p className="gs-hint">{t.serverSaid} <span dir="ltr">{err}</span></p>}
 
       <button className="gs-btn gs-btn-cream gs-btn-wide" onClick={onClose} disabled={busy}>
         {t.close}

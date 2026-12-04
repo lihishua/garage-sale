@@ -260,7 +260,8 @@ export const STR = {
     photosRejected: (n: number) =>
       n === 1 ? "תמונה אחת נדחתה — קטנה מדי או לא נקראה." : `${n} תמונות נדחו — קטנות מדי או לא נקראו.`,
     photosFailed: (n: number) =>
-      n === 1 ? "תמונה אחת לא עלתה. נסו שוב." : `${n} תמונות לא עלו. נסו שוב.`,
+      n === 1 ? "התמונה הזאת לא עלתה:" : "התמונות האלה לא עלו:",
+    uploadLostAgain: (n: number) => (n === 1 ? "להעלות אותה שוב" : "להעלות אותן שוב"),
     photosStuck: (n: number) =>
       n === 1
         ? "תמונה אחת נשארה תקועה באחסון בלי שהיא מחוברת לכלום."
@@ -567,7 +568,8 @@ export const STR = {
     photosRejected: (n: number) =>
       n === 1 ? "1 photo was rejected — too small or unreadable." : `${n} photos were rejected — too small or unreadable.`,
     photosFailed: (n: number) =>
-      n === 1 ? "1 photo didn't upload. Try again." : `${n} photos didn't upload. Try again.`,
+      n === 1 ? "This photo didn't upload:" : "These photos didn't upload:",
+    uploadLostAgain: (n: number) => (n === 1 ? "Upload it again" : "Upload them again"),
     photosStuck: (n: number) =>
       n === 1
         ? "1 photo is stuck in storage, attached to nothing."
