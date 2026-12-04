@@ -899,11 +899,11 @@ export default function BoardClient({ profile, items: initial, requests, holderR
                 <img className="gs-flyer-img" src={flyer.src} alt={t.flyerTitle} />
                 {flyer.nameEnd && (
                   <button type="button" className="gs-flyer-pen" aria-label={t.flyerRename} title={t.flyerRename}
-                    style={{ left: `calc(${flyer.nameEnd.x * 100}% - 34px)`, top: `calc(${flyer.nameEnd.y * 100}% - 14px)` }}
+                    style={{ left: `calc(${flyer.nameEnd.x * 100}% - 40px)`, top: `calc(${flyer.nameEnd.y * 100}% - 18px)` }}
                     onClick={() => setNameDraft(flyerName)}>
-                    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
                       <path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5zM13.5 7l3 3" fill="none"
-                        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </button>
                 )}

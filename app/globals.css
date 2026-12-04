@@ -514,10 +514,14 @@ html[dir="rtl"] .gs-flip-prev svg{transform:none}
 /* the picture and the pencil beside the name drawn on it */
 .gs-flyer-pic{position:relative;max-width:420px;margin:0 auto 8px}
 .gs-flyer-pic .gs-flyer-img{margin:0}
-.gs-flyer-pen{position:absolute;width:28px;height:28px;padding:0;display:grid;place-items:center;
-  background:#fff;color:var(--ink);border:1.5px solid var(--ink);border-radius:50%;
-  box-shadow:1.5px 1.5px 0 var(--ink);cursor:pointer}
+/* yellow, a size up, and a few pulses when the flyer opens: in white at 28px
+   it went unnoticed, even by the person who built it */
+.gs-flyer-pen{position:absolute;width:36px;height:36px;padding:0;display:grid;place-items:center;
+  background:var(--mustard);color:var(--ink);border:2px solid var(--ink);border-radius:50%;
+  box-shadow:2px 2px 0 var(--ink);cursor:pointer;animation:gs-pen-pulse 1.1s ease-in-out .4s 3}
 .gs-flyer-pen:active{transform:translate(1px,1px);box-shadow:none}
+@keyframes gs-pen-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.28)}}
+@media (prefers-reduced-motion:reduce){.gs-flyer-pen{animation:none}}
 .gs-confirm .gs-input{width:100%;margin:0 0 14px;box-sizing:border-box}
 
 /* the two choices under the picture, side by side; on a very narrow phone
