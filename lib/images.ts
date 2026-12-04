@@ -53,6 +53,24 @@ async function decode(file: File): Promise<Decoded> {
   return { src: img, width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(img.src) };
 }
 
+/**
+ * Encode a canvas as WebP — or, where the browser cannot write WebP, as JPEG.
+ * Safari (every iPhone) cannot: asked for "image/webp" it hands back a
+ * lossless PNG instead of failing, 20-30 times the size. So the result's
+ * type is checked, and anything but WebP is encoded again as JPEG at the
+ * same quality.
+ */
+async function encode(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+  const as = (type: string) => new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), type, quality));
+  const webp = await as("image/webp");
+  return webp.type === "image/webp" ? webp : as("image/jpeg");
+}
+
+/** the file ending and upload options for an encoded photo */
+export const photoExt = (b: Blob) => (b.type === "image/webp" ? "webp" : "jpg");
+export const uploadOpts = (b: Blob) => ({ contentType: b.type || "image/jpeg" });
+
 async function scaleTo(d: Decoded, maxW: number, quality: number): Promise<Blob> {
   const scale = Math.min(1, maxW / d.width);
   const canvas = document.createElement("canvas");
@@ -61,9 +79,7 @@ async function scaleTo(d: Decoded, maxW: number, quality: number): Promise<Blob>
   const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(d.src, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), "image/webp", quality)
-  );
+  return encode(canvas, quality);
 }
 
 export type Prepared = { full: Blob; thumb: Blob; width: number };
@@ -75,7 +91,7 @@ export type Prepared = { full: Blob; thumb: Blob; width: number };
  * thing in front of it was.
  */
 export async function rotated(full: Blob): Promise<Prepared> {
-  const d = await decode(new File([full], "full.webp", { type: full.type || "image/webp" }));
+  const d = await decode(new File([full], "full", { type: full.type || "image/jpeg" }));
   try {
     const turn = (maxW: number, quality: number): Promise<Blob> => {
       // the long side becomes the short one, so the cap is on the turned width
@@ -88,9 +104,7 @@ export async function rotated(full: Blob): Promise<Prepared> {
       ctx.translate(canvas.width, 0);
       ctx.rotate(Math.PI / 2);
       ctx.drawImage(d.src, 0, 0, canvas.height, canvas.width);
-      return new Promise((resolve, reject) =>
-        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), "image/webp", quality)
-      );
+      return encode(canvas, quality);
     };
     const fullOut = await turn(1400, 0.82);
     const thumb = await turn(320, 0.74);

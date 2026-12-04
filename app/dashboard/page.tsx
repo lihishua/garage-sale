@@ -96,7 +96,7 @@ export default async function Dashboard() {
    *
    * This is an exact test, not a fuzzy dedupe, and it must not be weakened
    * into one. `UploadPhotos` mints every path as `${user.id}/${Date.now()}-
-   * ${random}.webp`, so two photos cannot legitimately share a path — a match
+   * ${random}.webp` (or `.jpg`), so two photos cannot legitimately share a path — a match
    * has exactly one cause: `CreateItem` built the listing but the follow-up
    * delete of the `staged_photos` row failed, leaving the row behind.
    *

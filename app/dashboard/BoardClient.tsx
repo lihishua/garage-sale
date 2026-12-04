@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser, photoUrl } from "@/lib/supabase-browser";
-import { fingerprint, fingerprintOf, namePrefix, prepare, rotated } from "@/lib/images";
+import { fingerprint, fingerprintOf, namePrefix, photoExt, prepare, rotated, uploadOpts } from "@/lib/images";
 import { STR, TAG_LABEL, money, priceOf } from "@/lib/i18n";
 import { showSize } from "@/lib/size";
 import { waDigits } from "@/lib/countries";
@@ -234,12 +234,11 @@ export default function BoardClient({ profile, items: initial, requests, holderR
       const out = await prepare(file);
       const fp = await fingerprint(file).catch(() => null);
       const stamp = `${namePrefix(fp)}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const fullPath = `${profile.id}/${stamp}.webp`;
-      const thumbPath = `${profile.id}/${stamp}-thumb.webp`;
-      const opts = { contentType: "image/webp" };
+      const fullPath = `${profile.id}/${stamp}.${photoExt(out.full)}`;
+      const thumbPath = `${profile.id}/${stamp}-thumb.${photoExt(out.thumb)}`;
       const [up1, up2] = await Promise.all([
-        supabase.storage.from("photos").upload(fullPath, out.full, opts),
-        supabase.storage.from("photos").upload(thumbPath, out.thumb, opts),
+        supabase.storage.from("photos").upload(fullPath, out.full, uploadOpts(out.full)),
+        supabase.storage.from("photos").upload(thumbPath, out.thumb, uploadOpts(out.thumb)),
       ]);
       if (up1.error || up2.error) {
         await supabase.storage.from("photos").remove([fullPath, thumbPath]);
@@ -452,12 +451,11 @@ export default function BoardClient({ profile, items: initial, requests, holderR
 
       // the turned photo is the same photo: it keeps its fingerprint
       const stamp = `${namePrefix(fingerprintOf(photo.photo_path))}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const fullPath = `${profile.id}/${stamp}.webp`;
-      const thumbPath = `${profile.id}/${stamp}-thumb.webp`;
-      const opts = { contentType: "image/webp" };
+      const fullPath = `${profile.id}/${stamp}.${photoExt(out.full)}`;
+      const thumbPath = `${profile.id}/${stamp}-thumb.${photoExt(out.thumb)}`;
       const [up1, up2] = await Promise.all([
-        supabase.storage.from("photos").upload(fullPath, out.full, opts),
-        supabase.storage.from("photos").upload(thumbPath, out.thumb, opts),
+        supabase.storage.from("photos").upload(fullPath, out.full, uploadOpts(out.full)),
+        supabase.storage.from("photos").upload(thumbPath, out.thumb, uploadOpts(out.thumb)),
       ]);
       if (up1.error || up2.error) {
         await supabase.storage.from("photos").remove([fullPath, thumbPath]);

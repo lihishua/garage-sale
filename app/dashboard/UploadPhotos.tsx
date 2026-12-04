@@ -4,7 +4,7 @@ import React, { useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { STR } from "@/lib/i18n";
 import type { StagedPhoto } from "@/lib/types";
-import { fingerprint, namePrefix, prepare } from "@/lib/images";
+import { fingerprint, namePrefix, photoExt, prepare, uploadOpts } from "@/lib/images";
 import { Sheet } from "@/components/ui";
 
 /**
@@ -93,17 +93,16 @@ export default function UploadPhotos({ onClose, onUploaded, known }:
       setAt(++sent);
 
       const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const fullPath = `${user.id}/${namePrefix(fp)}${stamp}.webp`;
-      const thumbPath = `${user.id}/${namePrefix(fp)}${stamp}-thumb.webp`;
-      const opts = { contentType: "image/webp" };
+      const fullPath = `${user.id}/${namePrefix(fp)}${stamp}.${photoExt(blobs.full)}`;
+      const thumbPath = `${user.id}/${namePrefix(fp)}${stamp}-thumb.${photoExt(blobs.thumb)}`;
 
       // The two blobs of one photo go together rather than one after the other.
       // This is still one photo at a time — the reason uploads are sequential
       // is to not flood a phone's uplink with twenty at once, and two is not
       // twenty — but it halves the round trips a batch waits through.
       const [up1, up2] = await Promise.all([
-        supabase.storage.from("photos").upload(fullPath, blobs.full, opts),
-        supabase.storage.from("photos").upload(thumbPath, blobs.thumb, opts),
+        supabase.storage.from("photos").upload(fullPath, blobs.full, uploadOpts(blobs.full)),
+        supabase.storage.from("photos").upload(thumbPath, blobs.thumb, uploadOpts(blobs.thumb)),
       ]);
       if (up1.error) { lastErr = up1.error.message; setFailed(++lost); continue; }
 

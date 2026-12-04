@@ -41,7 +41,7 @@ export type Unit = {
  * Every storage path a unit owns: its own photo, plus each extra view.
  *
  * Deliberately does not deduplicate. Paths are unique by construction —
- * `UploadPhotos` mints each as `${user.id}/${Date.now()}-${random}.webp` — and
+ * `UploadPhotos` mints each as `${user.id}/${Date.now()}-${random}.webp` (or `.jpg`) — and
  * both consumers are indifferent anyway: `storage.remove()` no-ops on a path
  * it has already deleted, and the dashboard's pool filter feeds the result
  * into a Set.
