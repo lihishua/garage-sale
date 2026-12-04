@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser, photoUrl } from "@/lib/supabase-browser";
 import { STR, TAG_LABEL, money, priceOf, type Lang } from "@/lib/i18n";
@@ -90,6 +90,18 @@ export default function SaleClient({ sale, items: initial }: { sale: Sale; items
   const [err, setErr] = useState<{ name?: string; phone?: string }>({});
   const [busy, setBusy] = useState(false);
   const [showTop, setShowTop] = useState(false);
+  // the bottom of the page, about opening a sale of one's own: while it is on
+  // screen the floating list button steps aside, or it sits right over the
+  // "start mine" button. The list stays a tap away in the top corner.
+  const footerRef = useRef<HTMLElement>(null);
+  const [atFooter, setAtFooter] = useState(false);
+  useEffect(() => {
+    const el = footerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setAtFooter(e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const [toast, setToast] = useState<string | null>(null);
   const [sent, setSent] = useState<{ msg: string; phone: string | null; dropped: number } | null>(null);
   // units a reserve_units reply took back from this buyer without saying why —
@@ -665,7 +677,7 @@ export default function SaleClient({ sale, items: initial }: { sale: Sale; items
         {/* the sale ends here, said in words on a heavy line; what follows is
             about the app, not this sale, so it sits apart in a box of its own */}
         <div className="gs-sale-end" role="separator"><span>{t.saleEnd}</span></div>
-        <footer className="gs-footer">
+        <footer className="gs-footer" ref={footerRef}>
           <p className="gs-footer-lead">{t.ownSaleLead}</p>
           <img className="gs-arrow" src="/arrow.webp" alt="" aria-hidden="true" />
           <Link href="/login?mode=signup"><button className="gs-btn gs-btn-mustard gs-btn-big">{t.startMine}</button></Link>
@@ -680,7 +692,7 @@ export default function SaleClient({ sale, items: initial }: { sale: Sale; items
           about nothing. */}
       {/* floating a fifth of the way up, like the seller's make-an-item
           button: at the bottom edge a bar is easy to miss */}
-      {(wishUnits.length > 0 || pending) && (
+      {(wishUnits.length > 0 || pending) && !atFooter && (
         <div className="gs-float">
           {pending && <p className="gs-float-note">{t.pendingNote}</p>}
           <div className="gs-float-row">
