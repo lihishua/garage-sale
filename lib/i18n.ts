@@ -152,6 +152,7 @@ export const STR = {
     markSold: "קיבלתי תשלום",
     markGiven: "הפריט נמסר",
     givenShort: "נמסר",
+    markedSold: (title: string, given: boolean) => `${title} — ${given ? "נמסר" : "נמכר"}! 🎉`,
     backToStock: "חזרה למלאי",
     // a unit nobody has asked for yet — the same word as the פנוי chip, so the
     // board calls one state by one name. "מחכה למישהו" read as a fault.
@@ -483,6 +484,7 @@ export const STR = {
     markSold: "Money changed hands",
     markGiven: "Handed over",
     givenShort: "handed over",
+    markedSold: (title: string, given: boolean) => `${title} — ${given ? "handed over" : "sold"}! 🎉`,
     backToStock: "Back to stock",
     waiting: "up for grabs",
     heldFor: (n: string) => `held for ${n}`,

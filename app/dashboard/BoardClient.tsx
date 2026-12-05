@@ -196,7 +196,9 @@ export default function BoardClient({ profile, items: initial, requests, holderR
       ...i,
       units: i.units.map((u) => (u.id === unitId ? { ...u, ...patch } : u)),
     })));
-    say(status === "sold" ? t.statSold : t.backToStock);
+    // name the thing, so the note says what just happened, not just a status
+    const title = items.find((i) => i.units.some((u) => u.id === unitId))?.title ?? "";
+    say(status === "sold" ? t.markedSold(title, paid === 0) : t.backToStock);
   }
 
   /**
