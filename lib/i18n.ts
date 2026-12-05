@@ -120,7 +120,7 @@ export const STR = {
     openWa: (n: string) => "שליחת הודעת ווטסאפ",
     // after sending: the list is already with the seller, WhatsApp only hurries it
     // the first line of the WhatsApp message a buyer sends with the list
-    buyerMsgHead: (n: string) => `הי ${n}! מכירת חצר נהדרת! הייתי שמח לקבל את הפריטים הבאים:`,
+    buyerMsgHead: (n: string) => `הי ${n}! מכירת חצר נהדרת! אשמח לפריטים הבאים:`,
     sentLead: "הרשימה נשלחה והפריטים שמורים לכם. רוצים לזרז את העניינים? שלחו הודעת ווטסאפ.",
     sentFine: "הפריטים שלכם מסומנים עכשיו בלוח כמבוקשים, כך שאף אחד אחר לא יתפוס אותם בזמן שאתם מתאמים איסוף.",
     someGone: "חלק מהפריטים נתפסו בינתיים והוסרו מהרשימה.",
