@@ -171,6 +171,62 @@ export default function SaleClient({ sale, items: initial }: { sale: Sale; items
   const wishSet = useMemo(() => new Set(wish), [wish]);
 
   /**
+   * Keeping up with the sale while it is open: every 30 seconds, and at once
+   * when the buyer comes back to the tab (from WhatsApp, say), the items are
+   * fetched again, so what someone else has since held or sold greys out
+   * without a refresh. Nothing depends on it for correctness — sending
+   * re-checks every unit on the server — it only spares picking something
+   * that is already gone. Paused while the tab is hidden.
+   */
+  const wishRef = React.useRef(wish);
+  wishRef.current = wish;
+  const itemsRef = React.useRef(items);
+  itemsRef.current = items;
+  useEffect(() => {
+    const supabase = supabaseBrowser();
+    let busy = false;
+    const pull = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const { data, error } = await supabase
+          .from("items")
+          .select(
+            "id, seller_id, title, description, price, price_for, is_lot, bundle_price, tags, measurements, created_at," +
+            " units:item_units(id, item_id, photo_path, thumb_path, position, status," +
+            " photos:unit_photos(id, unit_id, photo_path, thumb_path, position))"
+          )
+          .eq("seller_id", sale.id)
+          .order("created_at", { ascending: false });
+        if (error || !data) return;
+        // the same ordering the server page applies
+        const fresh: Item[] = (data as unknown as Item[])
+          .map((r) => ({
+            ...r,
+            units: [...r.units]
+              .sort((a, b) => a.position - b.position)
+              .map((u) => ({ ...u, photos: [...(u.photos ?? [])].sort((a, b) => a.position - b.position) })),
+          }))
+          .filter((i) => i.units.length > 0);
+        // a unit on her list that was free and no longer is: say so once
+        const wasFree = new Set(itemsRef.current.flatMap((i) => i.units)
+          .filter((u) => u.status === "available").map((u) => u.id));
+        const lost = fresh.flatMap((i) => i.units).some((u) =>
+          wishRef.current.includes(u.id) && wasFree.has(u.id) && u.status !== "available");
+        setItems(fresh);
+        if (lost) say(t.wishTaken);
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(pull, 30_000);
+    const onShow = () => { if (document.visibilityState === "visible") pull(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onShow); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sale.id]);
+
+  /**
    * What this page can honestly say about one unit right now.
    *
    * `sold` and `held` are the server's own words. `gone` is not: it is a unit
