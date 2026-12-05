@@ -923,6 +923,9 @@ export default function SaleClient({ sale, items: initial }: { sale: Sale; items
       {panel === "sent" && sent && (
         <Sheet title={t.sentTitle(sale.display_name)} onClose={() => setPanel(null)}>
           {sent.dropped > 0 && <p className="gs-note">{t.someGone}</p>}
+          {/* the list is already on the seller's board: WhatsApp is a nudge,
+              not a step, and the buyer is told so before seeing the button */}
+          <p className="gs-lead">{t.sentLead}</p>
           <div className="gs-wa">{sent.msg}</div>
           {sent.phone ? (
             <button className="gs-btn gs-btn-green gs-btn-wide" onClick={() => openWa(sent.phone!, sent.msg)}>
@@ -935,7 +938,6 @@ export default function SaleClient({ sale, items: initial }: { sale: Sale; items
             // opening a chat with "null"
             <p className="gs-note">{t.noPhone}</p>
           )}
-          <p className="gs-fine">{t.sentFine}</p>
           <button className="gs-btn-ghost" onClick={() => setPanel(null)}>{t.backToSale}</button>
         </Sheet>
       )}
