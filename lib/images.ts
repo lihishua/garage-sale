@@ -82,6 +82,14 @@ async function scaleTo(d: Decoded, maxW: number, quality: number): Promise<Blob>
   return encode(canvas, quality);
 }
 
+/**
+ * The thumbnail: what every card in the grid shows. A card is up to ~190
+ * points wide on a phone, and an iPhone draws 3 pixels per point, so it
+ * wants ~570 pixels across. 320 was stretched to nearly double and looked
+ * blurry — items could not be made out. 640 covers it, at ~50KB a photo.
+ */
+const THUMB_W = 640, THUMB_Q = 0.8;
+
 export type Prepared = { full: Blob; thumb: Blob; width: number };
 
 /**
@@ -107,7 +115,7 @@ export async function rotated(full: Blob): Promise<Prepared> {
       return encode(canvas, quality);
     };
     const fullOut = await turn(1400, 0.82);
-    const thumb = await turn(320, 0.74);
+    const thumb = await turn(THUMB_W, THUMB_Q);
     return { full: fullOut, thumb, width: d.height };
   } finally {
     d.close();
@@ -121,11 +129,8 @@ export async function prepare(file: File): Promise<Prepared> {
     // the bar is on the longer side: a portrait shot is as good a photo as
     // the same one turned, and its width is the short side
     if (Math.max(d.width, d.height) < MIN_WIDTH) throw new Error("too_small");
-    // The grid draws thumbs at 132-168px, so 480 was three times more pixels
-    // than any screen asks for — bytes paid for on every upload and every card.
-    // 320 still covers a 2x phone screen at the widest tile.
     const full = await scaleTo(d, 1400, 0.82);
-    const thumb = await scaleTo(d, 320, 0.74);
+    const thumb = await scaleTo(d, THUMB_W, THUMB_Q);
     return { full, thumb, width: d.width };
   } finally {
     d.close();
