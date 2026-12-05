@@ -324,9 +324,15 @@ export default function BoardClient({ profile, items: initial, requests, holderR
    * differ only in how each side comes to know the request id.
    */
   /** the incoming lists minus the ones released here since the last refresh */
+  //
+  // A request is shown while something on it is still held for the buyer.
+  // Once every line is settled — sold, or back on sale — the deal is done
+  // and the card leaves on its own. Nothing is deleted: the request stays in
+  // the database, and the sold items keep their price on the board.
   const shownRequests = useMemo(
-    () => requests.filter((r) => !dropped.includes(r.id)),
-    [requests, dropped]
+    () => requests.filter((r) => !dropped.includes(r.id) &&
+      r.request_items.some((ri) => unitIndex.get(ri.unit_id)?.unit.status === "reserved")),
+    [requests, dropped, unitIndex]
   );
 
   /** the requests, three to a page, and which page is in view */
