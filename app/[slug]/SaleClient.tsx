@@ -274,16 +274,22 @@ export default function SaleClient({ sale, items: initial }: { sale: Sale; items
     return [...TAGS.filter((x) => seen.has(x)), ...[...seen].filter((x) => !TAGS.includes(x as never))];
   }, [items]);
 
+  /**
+   * The chips count everything they show — held and sold things included,
+   * since the grid shows those too, greyed. Counting only the free ones made
+   * "all" read the same as the "only available" switch beside it, which is
+   * where the free count belongs.
+   */
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: 0 };
     items.forEach((i) => {
-      const free = availableUnits(i).filter((u) => !claimed.has(u.id)).length;
-      c.all += free;
-      if (i.price === 0) c[FREE] = (c[FREE] ?? 0) + free;
-      i.tags.forEach((tag) => { c[tag] = (c[tag] ?? 0) + free; });
+      const n = i.units.length;
+      c.all += n;
+      if (i.price === 0) c[FREE] = (c[FREE] ?? 0) + n;
+      i.tags.forEach((tag) => { c[tag] = (c[tag] ?? 0) + n; });
     });
     return c;
-  }, [items, claimed]);
+  }, [items]);
 
   // A send can empty a category the buyer is standing in. Its chip goes with
   // it, and a filter whose chip is gone narrows the grid with nothing pressed
