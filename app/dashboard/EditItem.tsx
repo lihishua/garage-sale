@@ -99,7 +99,10 @@ export default function EditItem({ item, onClose, onSaved, onUnitsChanged, galle
   /** puts photos back in the gallery; returns the new rows, or null on failure */
   async function toGallery(paths: { photo_path: string; thumb_path: string }[]) {
     const { data, error } = await supabase.from("staged_photos")
-      .insert(paths.map((p) => ({ ...p, seller_id: item.seller_id })))
+      // only the two paths: what is passed in is a whole unit or view row, and
+      // its other fields (id, position, status…) are not columns here — the
+      // insert was refused for them and nothing could be taken out
+      .insert(paths.map((p) => ({ photo_path: p.photo_path, thumb_path: p.thumb_path, seller_id: item.seller_id })))
       .select("id, photo_path, thumb_path, created_at");
     return error || !data ? null : (data as StagedPhoto[]);
   }
