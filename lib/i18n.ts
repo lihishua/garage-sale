@@ -119,6 +119,8 @@ export const STR = {
     sentTitle: (n: string) => `הרשימה נשלחה ל${n}`,
     openWa: (n: string) => "שליחת הודעת ווטסאפ",
     // after sending: the list is already with the seller, WhatsApp only hurries it
+    // the first line of the WhatsApp message a buyer sends with the list
+    buyerMsgHead: (n: string) => `הי ${n}! מכירת חצר נהדרת! הייתי שמח לקבל את הפריטים הבאים:`,
     sentLead: "הרשימה נשלחה והפריטים שמורים לכם. רוצים לזרז את העניינים? שלחו הודעת ווטסאפ.",
     sentFine: "הפריטים שלכם מסומנים עכשיו בלוח כמבוקשים, כך שאף אחד אחר לא יתפוס אותם בזמן שאתם מתאמים איסוף.",
     someGone: "חלק מהפריטים נתפסו בינתיים והוסרו מהרשימה.",
@@ -452,6 +454,7 @@ export const STR = {
     errSend: "That didn't go through. Try again in a moment.",
     sentTitle: (n: string) => `Your list is on its way to ${n}`,
     openWa: (n: string) => "Send a WhatsApp message",
+    buyerMsgHead: (n: string) => `Hi ${n}! Great garage sale! I'd love to get the following items:`,
     sentLead: "Your list is sent and the items are held for you. Want to speed things up? Send a WhatsApp message.",
     sentFine: "Your items now say “someone's asked” on the board, so nobody else can claim them while you two sort out pickup.",
     someGone: "Some items were taken while you were deciding and have been dropped from your list.",
