@@ -438,10 +438,7 @@ export default function SaleClient({ sale, items: initial }: { sale: Sale; items
     const lines = [...held.values()]
       .map(({ item, n }) => `• ${item.title}${pileNote(item)}${n > 1 && !whole(item) ? ` ×${n}` : ""} — ${costText(item, n)}`)
       .join("\n");
-    const total = [...held.values()].reduce((s, g) => s + (costOf(g.item, g.n) ?? 0), 0);
-    const priced = [...held.values()].some((g) => costOf(g.item, g.n) !== null);
-    const totalLine = priced ? `\n\n${t.total}: ${money(total)}` : "";
-    const msg = `${t.buyerMsgHead(data.seller_name)}\n\n${lines}${totalLine}\n\n${buyer.name.trim()}`;
+    const msg = `${t.buyerMsgHead(data.seller_name)}\n\n${lines}\n\n${buyer.name.trim()}`;
 
     setSent({ msg, phone: data.seller_phone ?? null, dropped: unavailable.length });
     setPanel("sent");
