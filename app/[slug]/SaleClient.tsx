@@ -436,7 +436,7 @@ export default function SaleClient({ sale, items: initial }: { sale: Sale; items
       !isPile(item) || whole(item) ? ""
         : ` (${item.units.some((u) => parts.includes(u.id)) ? t.partOfLot : t.wholeLot})`;
     const lines = [...held.values()]
-      .map(({ item, n }) => `• ${item.title}${pileNote(item)}${n > 1 && !whole(item) ? ` ×${n}` : ""} — ${costText(item, n)}`)
+      .map(({ item, n }) => `• ${item.title}${pileNote(item)}${n > 1 && !whole(item) ? ` ×${n}` : ""} — ${item.price > 0 ? costText(item, n) : t.freeToggle}`)
       .join("\n");
     const msg = `${t.buyerMsgHead(data.seller_name)}\n\n${lines}\n\n${buyer.name.trim()}`;
 
