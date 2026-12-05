@@ -698,8 +698,20 @@ export default function BoardClient({ profile, items: initial, requests, holderR
                           </div>
                           <ul className="gs-req-items">
                             {lines.map(({ unit, item, part }) => (
-                              <li key={unit.id}>
-                                {item.title}
+                              <li key={unit.id} className="gs-req-line">
+                                {/* the sale is finished from here, where the buyer
+                                    is: ✓ marks it sold at its asking price; the
+                                    name opens the item, to write down another
+                                    price or sell part of a pile */}
+                                {unit.status === "reserved" && !isPile(item) && (
+                                  <button type="button" className="gs-req-done"
+                                    onClick={() => setUnitStatus(unit.id, "sold", item.price > 0 ? paidOf(item, unit) : 0)}>
+                                    ✓ {item.price > 0 ? t.statSold : t.givenShort}
+                                  </button>
+                                )}
+                                <button type="button" className="gs-req-open" onClick={() => setOpenId(item.id)}>
+                                  {item.title}
+                                </button>
                                 {isPile(item) && item.price_for === "each" && item.price > 0 && (
                                   <> ({part ? t.partOfLot : t.wholeLot})</>
                                 )}

@@ -583,6 +583,13 @@ html[dir="rtl"] .gs-flip-prev svg{transform:none}
 .gs-req-phone{font-size:17px;opacity:.75}
 .gs-req-time{font-size:14px;opacity:.45;margin-inline-start:auto}
 .gs-req-items{margin:0 0 9px;padding-inline-start:18px;font-size:18px;line-height:1.55}
+/* a line of a request: the item's name opens it, ✓ marks it sold */
+.gs-req-open{padding:0;border:0;background:none;font:inherit;color:inherit;text-align:start;
+  text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
+.gs-req-done{float:inline-end;margin-inline-start:8px;padding:1px 10px;font:inherit;font-size:15px;
+  background:var(--lime);color:var(--ink);border:1.5px solid var(--ink);border-radius:14px;cursor:pointer}
+.gs-req-done:active{transform:translate(1px,1px)}
+.gs-req-line{clear:both;margin-bottom:4px}
 .gs-req-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;
   border-top:1px solid var(--line);padding-top:9px;font-size:18px}
 /* removing sits next to messaging but stays quiet: it is the rarer of the two,
