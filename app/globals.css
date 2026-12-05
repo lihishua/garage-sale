@@ -681,6 +681,10 @@ html[dir="rtl"] .gs-flip-prev svg{transform:none}
 .gs-add-plus{font-size:30px;line-height:1}
 .gs-add-tile.busy .gs-add-plus{animation:gs-spin .9s linear infinite}
 .gs-add-tile:disabled{cursor:default}
+/* in the edit strip the star holds the top-end corner, so × takes the other */
+.gs-edit-del{inset-inline-end:auto;inset-inline-start:-11px}
+.gs-edit-photos.working{opacity:.6}
+.gs-edit-gallery{margin:-4px 0 14px;padding:10px;border:1.5px dashed var(--ink);border-radius:12px;background:var(--cream)}
 .gs-pick-star{inset-block-start:3px;inset-inline-end:3px;width:20px;height:20px;color:var(--ink)}
 /* the cover: the star filled orange, the word beside it in orange, on white */
 .gs-pick-star.on{width:auto;display:flex;align-items:center;gap:2px;padding:0 5px;

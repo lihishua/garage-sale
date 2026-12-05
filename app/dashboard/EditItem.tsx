@@ -3,8 +3,7 @@
 import React, { useRef, useState } from "react";
 import { supabaseBrowser, photoUrl } from "@/lib/supabase-browser";
 import { STR } from "@/lib/i18n";
-import { isLot, type Item, type Unit, type UnitPhoto } from "@/lib/types";
-import { fingerprint, namePrefix, photoExt, prepare, uploadOpts } from "@/lib/images";
+import { isLot, type Item, type StagedPhoto, type Unit, type UnitPhoto } from "@/lib/types";
 import { Sheet, TagPicker, SizeFields } from "@/components/ui";
 import { formatSize, parseSize, sizeFilled, type Size } from "@/lib/size";
 
@@ -23,17 +22,23 @@ import { formatSize, parseSize, sizeFilled, type Size } from "@/lib/size";
  * A bundle price belongs only to a lot (see CreateItem) — a single crib
  * never gets one, whatever she types, because the field isn't even shown.
  *
- * Photos can be added here, straight from the phone, after the listing is
- * made: to a single thing as another view of it, to a lot as one more thing
- * in it — the same rule CreateItem follows. Each is saved the moment it is
- * up, not with the form, and the board hears of it at once.
+ * Its photos can be changed here after the listing is made: added from the
+ * gallery (to a single thing as another view of it, to a lot as one more
+ * thing in it — the same rule CreateItem follows), taken out back to the
+ * gallery, and, for a single thing, which one is the cover.
  */
-export default function EditItem({ item, onClose, onSaved, onUnitsChanged, knownTags, onTagMade, onTagDropped }: {
+export default function EditItem({ item, onClose, onSaved, onUnitsChanged, gallery, onGalleryTaken, onGalleryAdded, knownTags, onTagMade, onTagDropped }: {
   item: Item;
   onClose: () => void;
   onSaved: (item: Item) => void;
-  /** a photo was added and saved: the board's copy of the units, updated */
+  /** a photo was added, removed or made the cover: the units as saved */
   onUnitsChanged: (units: Unit[]) => void;
+  /** the waiting photos that may be added — none already in a listing */
+  gallery: StagedPhoto[];
+  /** these left the gallery for this listing */
+  onGalleryTaken: (ids: string[]) => void;
+  /** these came back to the gallery out of this listing */
+  onGalleryAdded: (rows: StagedPhoto[]) => void;
   /** the built-in tags plus every one her board already uses */
   knownTags: string[];
   onTagMade: (tag: string) => void;
@@ -59,76 +64,155 @@ export default function EditItem({ item, onClose, onSaved, onUnitsChanged, known
   // too, but the form can say so up front instead of after a failed save
   const claimed = units.some((u) => u.status !== "available");
 
-  // ---- adding photos ----
-  const addRef = useRef<HTMLInputElement>(null);
-  const [adding, setAdding] = useState(0);  // photos still on their way up
-  const [addErr, setAddErr] = useState("");
-  // the kind as saved, not as the switch below may be showing: a new photo
-  // joins the listing that exists, and the switch is only applied on save
+  // ---- the listing's photos: add from the gallery, remove, choose the cover ----
+  // Every change is saved the moment it is made, not with the form, and the
+  // board hears of it at once. A photo taken out goes back to the gallery
+  // (the waiting photos), never lost — the same as deleting a listing.
+  const [working, setWorking] = useState(false);
+  const [photoErr, setPhotoErr] = useState("");
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);  // gallery ids, in tap order
+
+  // the kind as saved, not as the switch below may be showing: a photo joins
+  // or leaves the listing that exists, and the switch is applied on save
   const lotNow = !!item.is_lot || units.length !== 1;
+  const sorted = [...units].sort((a, b) => a.position - b.position);
+  const u0 = sorted[0];
+  const views = u0 ? [...(u0.photos ?? [])].sort((a, b) => a.position - b.position) : [];
 
-  async function addPhotos(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = ""; // so the same photo can be picked again
-    if (!files.length || adding) return;
-    setAddErr(""); setAdding(files.length);
+  /**
+   * What the strip shows. A single thing: its own photo (the cover) and its
+   * views. A lot: one tile per thing in it, by its own photo — a lot's cover
+   * is a collage of them all, so it has no cover to choose.
+   */
+  type Slot = { key: string; thumb: string; full: string; kind: "cover" | "view" | "unit"; view?: UnitPhoto; unit?: Unit };
+  const slots: Slot[] = lotNow
+    ? sorted.map((u) => ({ key: u.id, thumb: u.thumb_path, full: u.photo_path, kind: "unit", unit: u }))
+    : u0 ? [
+        { key: u0.id, thumb: u0.thumb_path, full: u0.photo_path, kind: "cover" },
+        ...views.map((v) => ({ key: v.id, thumb: v.thumb_path, full: v.photo_path, kind: "view" as const, view: v })),
+      ] : [];
 
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setAdding(0); setAddErr(t.addPhotoFailed(files.length)); return; }
+  const commit = (next: Unit[]) => { setUnits(next); onUnitsChanged(next); };
+  const withU0 = (patch: Partial<Unit>) => units.map((u) => (u.id === u0.id ? { ...u, ...patch } : u));
 
-    let cur = units, bad = 0, lost = 0;
-    // one at a time, like the bulk upload: a phone's line copes with that
-    for (const file of files) {
-      try {
-        const out = await prepare(file).catch(() => null);
-        if (!out) { bad++; continue; }
-        const fp = await fingerprint(file).catch(() => null);
-        const stamp = `${namePrefix(fp)}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const fullPath = `${user.id}/${stamp}.${photoExt(out.full)}`;
-        const thumbPath = `${user.id}/${stamp}-thumb.${photoExt(out.thumb)}`;
-        const [up1, up2] = await Promise.all([
-          supabase.storage.from("photos").upload(fullPath, out.full, uploadOpts(out.full)),
-          supabase.storage.from("photos").upload(thumbPath, out.thumb, uploadOpts(out.thumb)),
-        ]);
-        const drop = () => supabase.storage.from("photos").remove([fullPath, thumbPath]);
-        if (up1.error || up2.error) { await drop(); lost++; continue; }
+  /** puts photos back in the gallery; returns the new rows, or null on failure */
+  async function toGallery(paths: { photo_path: string; thumb_path: string }[]) {
+    const { data, error } = await supabase.from("staged_photos")
+      .insert(paths.map((p) => ({ ...p, seller_id: item.seller_id })))
+      .select("id, photo_path, thumb_path, created_at");
+    return error || !data ? null : (data as StagedPhoto[]);
+  }
+  const undoGallery = (rows: StagedPhoto[]) =>
+    supabase.from("staged_photos").delete().in("id", rows.map((r) => r.id));
 
-        if (lotNow) {
-          // one more thing in the lot, at the end, for sale
-          const position = Math.max(-1, ...cur.map((u) => u.position)) + 1;
-          const { data, error } = await supabase.from("item_units")
-            .insert({ item_id: item.id, photo_path: fullPath, thumb_path: thumbPath, position, status: "available" })
-            .select("id, item_id, photo_path, thumb_path, position, status")
-            .single();
-          if (error || !data) { await drop(); lost++; continue; }
-          cur = [...cur, { ...(data as Unit), photos: [] }];
-        } else {
-          // another view of the one thing, after the ones it has
-          const u0 = cur[0];
-          const views = u0.photos ?? [];
-          const position = Math.max(0, ...views.map((p) => p.position)) + 1;
-          const { data, error } = await supabase.from("unit_photos")
-            .insert({ unit_id: u0.id, photo_path: fullPath, thumb_path: thumbPath, position })
-            .select("id, unit_id, photo_path, thumb_path, position")
-            .single();
-          if (error || !data) { await drop(); lost++; continue; }
-          cur = cur.map((u) => (u.id === u0.id ? { ...u, photos: [...views, data as UnitPhoto] } : u));
-        }
-        setUnits(cur);
-        onUnitsChanged(cur);
-      } finally {
-        setAdding((n) => Math.max(0, n - 1));
-      }
-    }
-    setAdding(0);
-    setAddErr([bad && t.addPhotoRejected(bad), lost && t.addPhotoFailed(lost)].filter(Boolean).join(" "));
+  async function step(fn: () => Promise<boolean>) {
+    if (working) return;
+    setWorking(true); setPhotoErr("");
+    const ok = await fn().catch(() => false);
+    setWorking(false);
+    if (!ok) setPhotoErr(t.photoChangeFailed);
   }
 
-  // every photo the listing shows, in order: a thing's views, or a lot's things
-  const shown = units.flatMap((u) => [
-    { key: u.id, thumb: u.thumb_path },
-    ...[...(u.photos ?? [])].sort((a, b) => a.position - b.position).map((p) => ({ key: p.id, thumb: p.thumb_path })),
-  ]);
+  /** take a photo out of the listing, back into the gallery */
+  const removeSlot = (s: Slot) => step(async () => {
+    if (s.kind === "unit" && s.unit) {
+      // a thing in a lot: it and any views it has go back; only while nobody
+      // has asked for it, since a request points at it
+      const u = s.unit;
+      const back = await toGallery([u, ...(u.photos ?? [])]);
+      if (!back) return false;
+      const { error } = await supabase.from("item_units").delete().eq("id", u.id);
+      if (error) { await undoGallery(back); return false; }
+      commit(units.filter((x) => x.id !== u.id));
+      onGalleryAdded(back);
+      return true;
+    }
+    if (s.kind === "view" && s.view) {
+      const v = s.view;
+      const back = await toGallery([v]);
+      if (!back) return false;
+      const { error } = await supabase.from("unit_photos").delete().eq("id", v.id);
+      if (error) { await undoGallery(back); return false; }
+      commit(withU0({ photos: (u0.photos ?? []).filter((p) => p.id !== v.id) }));
+      onGalleryAdded(back);
+      return true;
+    }
+    // the cover of a single thing: the next view takes its place first
+    const next = views[0];
+    if (!next) return false;
+    const back = await toGallery([u0]);
+    if (!back) return false;
+    const { error: e1 } = await supabase.from("item_units")
+      .update({ photo_path: next.photo_path, thumb_path: next.thumb_path }).eq("id", u0.id);
+    if (e1) { await undoGallery(back); return false; }
+    const { error: e2 } = await supabase.from("unit_photos").delete().eq("id", next.id);
+    if (e2) {
+      // put the old cover back rather than show the same photo twice
+      await supabase.from("item_units").update({ photo_path: u0.photo_path, thumb_path: u0.thumb_path }).eq("id", u0.id);
+      await undoGallery(back);
+      return false;
+    }
+    commit(withU0({
+      photo_path: next.photo_path, thumb_path: next.thumb_path,
+      photos: (u0.photos ?? []).filter((p) => p.id !== next.id),
+    }));
+    onGalleryAdded(back);
+    return true;
+  });
+
+  /** a view of a single thing becomes its cover; the old cover takes its place */
+  const makeCover = (v: UnitPhoto) => step(async () => {
+    const { error: e1 } = await supabase.from("item_units")
+      .update({ photo_path: v.photo_path, thumb_path: v.thumb_path }).eq("id", u0.id);
+    if (e1) return false;
+    const { error: e2 } = await supabase.from("unit_photos")
+      .update({ photo_path: u0.photo_path, thumb_path: u0.thumb_path }).eq("id", v.id);
+    if (e2) {
+      await supabase.from("item_units").update({ photo_path: u0.photo_path, thumb_path: u0.thumb_path }).eq("id", u0.id);
+      return false;
+    }
+    commit(withU0({
+      photo_path: v.photo_path, thumb_path: v.thumb_path,
+      photos: (u0.photos ?? []).map((p) => (p.id === v.id ? { ...p, photo_path: u0.photo_path, thumb_path: u0.thumb_path } : p)),
+    }));
+    return true;
+  });
+
+  /** the picked gallery photos join the listing, in the order they were tapped */
+  const addPicked = () => step(async () => {
+    const chosen = picked.map((id) => gallery.find((g) => g.id === id)).filter(Boolean) as StagedPhoto[];
+    if (!chosen.length) return true;
+    let next: Unit[];
+    if (lotNow) {
+      // each one more thing in the lot, at the end, for sale
+      const from = Math.max(-1, ...units.map((u) => u.position)) + 1;
+      const { data, error } = await supabase.from("item_units")
+        .insert(chosen.map((g, i) => ({
+          item_id: item.id, photo_path: g.photo_path, thumb_path: g.thumb_path, position: from + i, status: "available",
+        })))
+        .select("id, item_id, photo_path, thumb_path, position, status");
+      if (error || !data) return false;
+      next = [...units, ...(data as Unit[]).map((u) => ({ ...u, photos: [] }))];
+    } else {
+      // further views of the one thing, after the ones it has
+      const from = Math.max(0, ...views.map((p) => p.position)) + 1;
+      const { data, error } = await supabase.from("unit_photos")
+        .insert(chosen.map((g, i) => ({
+          unit_id: u0.id, photo_path: g.photo_path, thumb_path: g.thumb_path, position: from + i,
+        })))
+        .select("id, unit_id, photo_path, thumb_path, position");
+      if (error || !data) return false;
+      next = withU0({ photos: [...(u0.photos ?? []), ...(data as UnitPhoto[])] });
+    }
+    commit(next);
+    // out of the gallery. If this fails the rows linger, but they are in a
+    // listing now and the board leaves such rows out when it next loads.
+    await supabase.from("staged_photos").delete().in("id", chosen.map((g) => g.id));
+    onGalleryTaken(chosen.map((g) => g.id));
+    setPicked([]); setPicking(false);
+    return true;
+  });
 
   const [f, setF] = useState({
     title: item.title,
@@ -218,20 +302,80 @@ export default function EditItem({ item, onClose, onSaved, onUnitsChanged, known
   }
 
   return (
-    // closing while a photo is going up would hide whether it made it
-    <Sheet title={t.editItem} onClose={onClose} busy={busy || adding > 0}>
-      {/* the photos it has, and a tile to add more from the phone */}
-      <div className="gs-pool gs-pool-make gs-edit-photos">
-        {shown.map((p) => <img key={p.key} src={photoUrl(p.thumb)} alt="" loading="lazy" />)}
-        <button type="button" className={"gs-add-tile" + (adding ? " busy" : "")}
-          onClick={() => addRef.current?.click()} disabled={busy || adding > 0}
-          aria-label={t.addPhoto}>
-          <span className="gs-add-plus" aria-hidden="true">+</span>
-          <span>{adding ? t.addingPhoto : t.addPhoto}</span>
-        </button>
+    // closing mid-change would hide whether it was saved
+    <Sheet title={t.editItem} onClose={onClose} busy={busy || working}>
+      {/* the photos it has: × takes one back to the gallery, the star makes
+          one the cover, and the last tile adds from the gallery */}
+      <div className={"gs-pool gs-pool-make gs-edit-photos" + (working ? " working" : "")}>
+        {slots.map((sl) => {
+          const canRemove = slots.length > 1 && (sl.kind !== "unit" || sl.unit?.status === "available");
+          return (
+            <div key={sl.key} className="gs-pick-wrap">
+              <img src={photoUrl(sl.thumb)} alt="" loading="lazy" />
+              {canRemove && (
+                <button type="button" className="gs-pick-del gs-edit-del" title={t.removeFromItem}
+                  aria-label={t.removeFromItem} disabled={busy || working} onClick={() => removeSlot(sl)}>
+                  <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                  </svg>
+                </button>
+              )}
+              {!lotNow && slots.length > 1 && (
+                <button type="button" className={"gs-pick-del gs-pick-star" + (sl.kind === "cover" ? " on" : "")}
+                  aria-pressed={sl.kind === "cover"} aria-label={t.makeCover} title={t.makeCover}
+                  disabled={busy || working || sl.kind === "cover"}
+                  onClick={() => sl.view && makeCover(sl.view)}>
+                  <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
+                    <path d="M12 3.2l2.6 5.5 6 .8-4.4 4.1 1.1 6-5.3-2.9-5.3 2.9 1.1-6-4.4-4.1 6-.8z"
+                      fill={sl.kind === "cover" ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                  </svg>
+                  {sl.kind === "cover" && <span>{t.cover}</span>}
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {!picking && (
+          <button type="button" className="gs-add-tile" onClick={() => setPicking(true)}
+            disabled={busy || working} aria-label={t.addPhoto}>
+            <span className="gs-add-plus" aria-hidden="true">+</span>
+            <span>{t.addPhoto}</span>
+          </button>
+        )}
       </div>
-      <input ref={addRef} type="file" accept="image/*" multiple hidden onChange={addPhotos} />
-      {addErr && <span className="gs-err gs-err-row">{addErr}</span>}
+
+      {/* the gallery, to pick from: tap to choose, tap again to un-choose */}
+      {picking && (
+        <div className="gs-edit-gallery">
+          <span className="gs-label">{gallery.length ? t.addFromGallery : t.galleryEmpty}</span>
+          {gallery.length > 0 && (
+            <div className="gs-pool gs-pool-make">
+              {gallery.map((g) => {
+                const at = picked.indexOf(g.id);
+                return (
+                  <button key={g.id} type="button" aria-pressed={at >= 0}
+                    className={"gs-pick" + (at >= 0 ? " on" : "")} disabled={working}
+                    onClick={() => setPicked((p) => (p.includes(g.id) ? p.filter((x) => x !== g.id) : [...p, g.id]))}>
+                    <img src={photoUrl(g.thumb_path)} alt="" loading="lazy" />
+                    {at >= 0 && <span className="gs-pick-n">{at + 1}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="gs-ask-btns">
+            {picked.length > 0 && (
+              <button className="gs-btn gs-btn-orange" onClick={addPicked} disabled={working}>
+                {working ? t.saving : t.addNPhotos(picked.length)}
+              </button>
+            )}
+            <button className="gs-btn" onClick={() => { setPicking(false); setPicked([]); }} disabled={working}>
+              {t.cancel}
+            </button>
+          </div>
+        </div>
+      )}
+      {photoErr && <span className="gs-err gs-err-row">{photoErr}</span>}
 
       {/* a listing with several units prices per item; a single one just has a price */}
       {/* The same question CreateItem asks, asked again — only while nobody
@@ -333,7 +477,7 @@ export default function EditItem({ item, onClose, onSaved, onUnitsChanged, known
           </div>
         </div>
       ) : (
-        <button className="gs-btn gs-btn-orange gs-btn-wide" onClick={() => submit()} disabled={busy || adding > 0}>
+        <button className="gs-btn gs-btn-orange gs-btn-wide" onClick={() => submit()} disabled={busy || working}>
           {busy ? t.saving : t.saveChanges}
         </button>
       )}

@@ -874,6 +874,9 @@ export default function BoardClient({ profile, items: initial, requests, holderR
             const id = editing.id;
             setItems((prev) => prev.map((i) => (i.id === id ? { ...i, units } : i)));
           }}
+          gallery={pool.filter((p) => !listed.includes(p.id))}
+          onGalleryTaken={(ids) => setPool((p) => p.filter((x) => !ids.includes(x.id)))}
+          onGalleryAdded={(rows) => setPool((p) => [...p, ...rows])}
           onSaved={(item) => {
             setItems((prev) => prev.map((i) => (i.id === item.id ? item : i)));
             say(t.itemUpdated);
