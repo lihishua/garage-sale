@@ -605,6 +605,20 @@ export default function BoardClient({ profile, items: initial, requests, holderR
   };
 
   const openItem = openId ? items.find((i) => i.id === openId) ?? null : null;
+  /**
+   * A single thing shot several times: its cover, then its other views, so
+   * the window can show every one of them — it used to show the cover alone,
+   * and the rest could not be seen anywhere on the board.
+   */
+  const openShots = openItem && openItem.units.length === 1 ? [
+    { thumb: openItem.units[0].thumb_path, full: openItem.units[0].photo_path },
+    ...[...(openItem.units[0].photos ?? [])].sort((a, b) => a.position - b.position)
+      .map((p) => ({ thumb: p.thumb_path, full: p.photo_path })),
+  ] : [];
+  const [shot, setShot] = useState(0);
+  // each item opens on its cover
+  useEffect(() => setShot(0), [openId]);
+  const curShot = openShots[Math.min(shot, openShots.length - 1)] ?? null;
 
   const openWa = (phone: string, text: string) =>
     window.open(`https://wa.me/${waDigits(phone)}?text=${encodeURIComponent(text)}`, "_blank");
@@ -790,6 +804,16 @@ export default function BoardClient({ profile, items: initial, requests, holderR
                     ))}
                   </span>
                 ) : cover && <img src={photoUrl(cover.thumb_path)} alt="" loading="lazy" />}
+                {/* a single thing with more than one photo says how many */}
+                {it.units.length === 1 && (it.units[0].photos?.length ?? 0) > 0 && (
+                  <span className="gs-tile-shots" aria-label={t.photoCount(1 + it.units[0].photos!.length)}>
+                    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                      <path d="M4 8h3l1.5-2h7L17 8h3v11H4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                      <circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" strokeWidth="2" />
+                    </svg>
+                    {1 + it.units[0].photos!.length}
+                  </span>
+                )}
                 {soldCount > 0 && soldCount === it.units.length && (
                   <span className="gs-tile-sold" title={t.statSold} aria-label={t.statSold}>
                     <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
@@ -967,11 +991,23 @@ export default function BoardClient({ profile, items: initial, requests, holderR
         <Sheet title={openItem.title} hand compact onClose={() => setOpenId(null)}
           sub={openItem.tags.length > 0 && openItem.tags.map((x) => TAG_LABEL[x]?.he ?? x).join(" · ")}>
           <div className="gs-detail-photo">
-            <img src={photoUrl(openItem.units[0]?.thumb_path ?? "")} alt="" />
+            <img src={photoUrl(curShot?.thumb ?? openItem.units[0]?.thumb_path ?? "")} alt="" />
             {openItem.units[0] && (
-              <ZoomButton onClick={() => setZoom(photoUrl(openItem.units[0].photo_path))} label={t.zoomIn} />
+              <ZoomButton onClick={() => setZoom(photoUrl(curShot?.full ?? openItem.units[0].photo_path))} label={t.zoomIn} />
             )}
           </div>
+          {/* every photo of a single thing, small; a tap shows it above */}
+          {openShots.length > 1 && (
+            <div className="gs-pool gs-pool-sm gs-board-shots">
+              {openShots.map((p, n) => (
+                <button key={p.thumb} type="button" className={"gs-pick" + (n === shot ? " cur" : "")}
+                  aria-pressed={n === shot} aria-label={t.photoOf(n + 1, openShots.length)}
+                  onClick={() => setShot(n)}>
+                  <img src={photoUrl(p.thumb)} alt="" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
           <p className="gs-detail-price">{priceOf(openItem.price)}</p>
           {openItem.measurements && (
             <p className="gs-detail-size"><b>{t.measurements}</b> · <span dir={showSize(openItem.measurements).dir}>{showSize(openItem.measurements).text}</span></p>

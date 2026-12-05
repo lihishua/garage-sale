@@ -612,6 +612,11 @@ html[dir="rtl"] .gs-flip-prev svg{transform:none}
   display:grid;place-items:center;background:var(--lime);color:var(--ink);
   border:1px solid var(--ink);border-radius:50%}
 /* a lot that is partly sold says how far along it is, in the same corner */
+/* how many photos a single thing has, bottom corner, away from the sold marks */
+.gs-tile-shots{position:absolute;inset-block-end:7px;inset-inline-start:7px;display:flex;align-items:center;gap:3px;
+  padding:2px 7px;background:#fff;color:var(--ink);border:1px solid var(--ink);border-radius:12px;
+  font-size:13px;line-height:1.2}
+.gs-board-shots{margin:-4px 0 12px}
 .gs-tile-part{position:absolute;inset-block-start:7px;inset-inline-end:7px;
   font-family:var(--hand);font-weight:300;font-size:12px;line-height:1;
   background:var(--lime);color:var(--ink);border:1px solid var(--ink);border-radius:11px;
