@@ -277,6 +277,12 @@ export const STR = {
     itemLeftEmpty: "הפריט נוצר בלי תמונות ולא הצלחנו למחוק אותו. מחקו אותו מהלוח.",
     errCreate: "לא הצלחנו ליצור את הפריט. נסו שוב.",
     serverSaid: "מה שהשרת החזיר:",
+    addPhoto: "הוספת תמונה",
+    addingPhoto: "מעלה…",
+    addPhotoRejected: (n: number) =>
+      n === 1 ? "תמונה אחת נדחתה — קטנה מדי או לא נקראה." : `${n} תמונות נדחו — קטנות מדי או לא נקראו.`,
+    addPhotoFailed: (n: number) =>
+      n === 1 ? "תמונה אחת לא עלתה. נסו שוב." : `${n} תמונות לא עלו. נסו שוב.`,
     createItem: "יצירת פריט",
     createItemFrom: (n: number) => (n === 1 ? "יצירת פריט מתמונה אחת" : `יצירת פריט מ־${n} תמונות`),
     // the one question the app cannot answer for her: six photos of six things,
@@ -585,6 +591,12 @@ export const STR = {
     itemLeftEmpty: "The item was created with no photos and we couldn't remove it. Delete it from the board.",
     errCreate: "We couldn't create the item. Try again.",
     serverSaid: "What the server said:",
+    addPhoto: "Add a photo",
+    addingPhoto: "Uploading…",
+    addPhotoRejected: (n: number) =>
+      n === 1 ? "1 photo was rejected — too small or unreadable." : `${n} photos were rejected — too small or unreadable.`,
+    addPhotoFailed: (n: number) =>
+      n === 1 ? "1 photo didn't upload. Try again." : `${n} photos didn't upload. Try again.`,
     createItem: "Create item",
     createItemFrom: (n: number) => `Create an item from ${n} photo${n > 1 ? "s" : ""}`,
     oneOrMany: (n: number) => (n === 1 ? "You picked one photo. It is:" : `You picked ${n} photos. They are:`),

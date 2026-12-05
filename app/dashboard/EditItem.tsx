@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { supabaseBrowser, photoUrl } from "@/lib/supabase-browser";
 import { STR } from "@/lib/i18n";
-import { isLot, type Item } from "@/lib/types";
+import { isLot, type Item, type Unit, type UnitPhoto } from "@/lib/types";
+import { fingerprint, namePrefix, photoExt, prepare, uploadOpts } from "@/lib/images";
 import { Sheet, TagPicker, SizeFields } from "@/components/ui";
 import { formatSize, parseSize, sizeFilled, type Size } from "@/lib/size";
 
@@ -21,11 +22,18 @@ import { formatSize, parseSize, sizeFilled, type Size } from "@/lib/size";
  *
  * A bundle price belongs only to a lot (see CreateItem) — a single crib
  * never gets one, whatever she types, because the field isn't even shown.
+ *
+ * Photos can be added here, straight from the phone, after the listing is
+ * made: to a single thing as another view of it, to a lot as one more thing
+ * in it — the same rule CreateItem follows. Each is saved the moment it is
+ * up, not with the form, and the board hears of it at once.
  */
-export default function EditItem({ item, onClose, onSaved, knownTags, onTagMade, onTagDropped }: {
+export default function EditItem({ item, onClose, onSaved, onUnitsChanged, knownTags, onTagMade, onTagDropped }: {
   item: Item;
   onClose: () => void;
   onSaved: (item: Item) => void;
+  /** a photo was added and saved: the board's copy of the units, updated */
+  onUnitsChanged: (units: Unit[]) => void;
   /** the built-in tags plus every one her board already uses */
   knownTags: string[];
   onTagMade: (tag: string) => void;
@@ -40,7 +48,8 @@ export default function EditItem({ item, onClose, onSaved, knownTags, onTagMade,
    * is what decides whether the kind question is even worth asking, and it is
    * what the question quotes.
    */
-  const photoCount = item.units.reduce((n, u) => n + 1 + (u.photos?.length ?? 0), 0);
+  const [units, setUnits] = useState(item.units);
+  const photoCount = units.reduce((n, u) => n + 1 + (u.photos?.length ?? 0), 0);
   // what it is now, and what she wants it to be. `many` drives the form —
   // a lot prices per unit and can carry an all-for price, a set cannot.
   const wasMany = isLot(item);
@@ -48,7 +57,78 @@ export default function EditItem({ item, onClose, onSaved, knownTags, onTagMade,
   const multi = many;
   // no unit may be claimed for the kind to change; the server checks this
   // too, but the form can say so up front instead of after a failed save
-  const claimed = item.units.some((u) => u.status !== "available");
+  const claimed = units.some((u) => u.status !== "available");
+
+  // ---- adding photos ----
+  const addRef = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(0);  // photos still on their way up
+  const [addErr, setAddErr] = useState("");
+  // the kind as saved, not as the switch below may be showing: a new photo
+  // joins the listing that exists, and the switch is only applied on save
+  const lotNow = !!item.is_lot || units.length !== 1;
+
+  async function addPhotos(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = ""; // so the same photo can be picked again
+    if (!files.length || adding) return;
+    setAddErr(""); setAdding(files.length);
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) { setAdding(0); setAddErr(t.addPhotoFailed(files.length)); return; }
+
+    let cur = units, bad = 0, lost = 0;
+    // one at a time, like the bulk upload: a phone's line copes with that
+    for (const file of files) {
+      try {
+        const out = await prepare(file).catch(() => null);
+        if (!out) { bad++; continue; }
+        const fp = await fingerprint(file).catch(() => null);
+        const stamp = `${namePrefix(fp)}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const fullPath = `${user.id}/${stamp}.${photoExt(out.full)}`;
+        const thumbPath = `${user.id}/${stamp}-thumb.${photoExt(out.thumb)}`;
+        const [up1, up2] = await Promise.all([
+          supabase.storage.from("photos").upload(fullPath, out.full, uploadOpts(out.full)),
+          supabase.storage.from("photos").upload(thumbPath, out.thumb, uploadOpts(out.thumb)),
+        ]);
+        const drop = () => supabase.storage.from("photos").remove([fullPath, thumbPath]);
+        if (up1.error || up2.error) { await drop(); lost++; continue; }
+
+        if (lotNow) {
+          // one more thing in the lot, at the end, for sale
+          const position = Math.max(-1, ...cur.map((u) => u.position)) + 1;
+          const { data, error } = await supabase.from("item_units")
+            .insert({ item_id: item.id, photo_path: fullPath, thumb_path: thumbPath, position, status: "available" })
+            .select("id, item_id, photo_path, thumb_path, position, status")
+            .single();
+          if (error || !data) { await drop(); lost++; continue; }
+          cur = [...cur, { ...(data as Unit), photos: [] }];
+        } else {
+          // another view of the one thing, after the ones it has
+          const u0 = cur[0];
+          const views = u0.photos ?? [];
+          const position = Math.max(0, ...views.map((p) => p.position)) + 1;
+          const { data, error } = await supabase.from("unit_photos")
+            .insert({ unit_id: u0.id, photo_path: fullPath, thumb_path: thumbPath, position })
+            .select("id, unit_id, photo_path, thumb_path, position")
+            .single();
+          if (error || !data) { await drop(); lost++; continue; }
+          cur = cur.map((u) => (u.id === u0.id ? { ...u, photos: [...views, data as UnitPhoto] } : u));
+        }
+        setUnits(cur);
+        onUnitsChanged(cur);
+      } finally {
+        setAdding((n) => Math.max(0, n - 1));
+      }
+    }
+    setAdding(0);
+    setAddErr([bad && t.addPhotoRejected(bad), lost && t.addPhotoFailed(lost)].filter(Boolean).join(" "));
+  }
+
+  // every photo the listing shows, in order: a thing's views, or a lot's things
+  const shown = units.flatMap((u) => [
+    { key: u.id, thumb: u.thumb_path },
+    ...[...(u.photos ?? [])].sort((a, b) => a.position - b.position).map((p) => ({ key: p.id, thumb: p.thumb_path })),
+  ]);
 
   const [f, setF] = useState({
     title: item.title,
@@ -88,7 +168,7 @@ export default function EditItem({ item, onClose, onSaved, knownTags, onTagMade,
     // The shape first, on its own, so a refusal leaves the listing exactly as
     // it was. If it succeeds the units are rebuilt server-side, and the board
     // needs the real rows back rather than the ones it is holding.
-    let units = item.units;
+    let saved = units;
     // one photo is one unit either way: a pile and a single thing differ only
     // in `is_lot`, written below, so there is nothing to rebuild
     if (many !== wasMany && photoCount > 1) {
@@ -104,7 +184,7 @@ export default function EditItem({ item, onClose, onSaved, knownTags, onTagMade,
       const { data: fresh } = await supabase.from("item_units")
         .select("id, item_id, photo_path, thumb_path, position, status, photos:unit_photos(id, unit_id, photo_path, thumb_path, position)")
         .eq("item_id", item.id).order("position");
-      units = (fresh ?? []) as typeof item.units;
+      saved = (fresh ?? []) as typeof item.units;
     }
 
 
@@ -133,12 +213,26 @@ export default function EditItem({ item, onClose, onSaved, knownTags, onTagMade,
 
     // the board's copy of the units is right unless the kind changed, in which
     // case `units` is what the server just rebuilt
-    onSaved({ ...updated, units } as Item);
+    onSaved({ ...updated, units: saved } as Item);
     onClose();
   }
 
   return (
-    <Sheet title={t.editItem} onClose={onClose} busy={busy}>
+    // closing while a photo is going up would hide whether it made it
+    <Sheet title={t.editItem} onClose={onClose} busy={busy || adding > 0}>
+      {/* the photos it has, and a tile to add more from the phone */}
+      <div className="gs-pool gs-pool-make gs-edit-photos">
+        {shown.map((p) => <img key={p.key} src={photoUrl(p.thumb)} alt="" loading="lazy" />)}
+        <button type="button" className={"gs-add-tile" + (adding ? " busy" : "")}
+          onClick={() => addRef.current?.click()} disabled={busy || adding > 0}
+          aria-label={t.addPhoto}>
+          <span className="gs-add-plus" aria-hidden="true">+</span>
+          <span>{adding ? t.addingPhoto : t.addPhoto}</span>
+        </button>
+      </div>
+      <input ref={addRef} type="file" accept="image/*" multiple hidden onChange={addPhotos} />
+      {addErr && <span className="gs-err gs-err-row">{addErr}</span>}
+
       {/* a listing with several units prices per item; a single one just has a price */}
       {/* The same question CreateItem asks, asked again — only while nobody
           holds a unit, since reshaping a claimed unit would either orphan the
@@ -239,7 +333,7 @@ export default function EditItem({ item, onClose, onSaved, knownTags, onTagMade,
           </div>
         </div>
       ) : (
-        <button className="gs-btn gs-btn-orange gs-btn-wide" onClick={() => submit()} disabled={busy}>
+        <button className="gs-btn gs-btn-orange gs-btn-wide" onClick={() => submit()} disabled={busy || adding > 0}>
           {busy ? t.saving : t.saveChanges}
         </button>
       )}

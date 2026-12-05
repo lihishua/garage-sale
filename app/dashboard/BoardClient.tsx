@@ -870,6 +870,10 @@ export default function BoardClient({ profile, items: initial, requests, holderR
           item={editing}
           knownTags={knownTags} onTagMade={makeTag} onTagDropped={dropTag}
           onClose={() => setEditing(null)}
+          onUnitsChanged={(units) => {
+            const id = editing.id;
+            setItems((prev) => prev.map((i) => (i.id === id ? { ...i, units } : i)));
+          }}
           onSaved={(item) => {
             setItems((prev) => prev.map((i) => (i.id === item.id ? item : i)));
             say(t.itemUpdated);
